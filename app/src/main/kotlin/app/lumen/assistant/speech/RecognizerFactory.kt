@@ -22,7 +22,10 @@ object RecognizerFactory {
         if (allowOnDevice && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
             SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         } else {
-            SpeechRecognizer.createSpeechRecognizer(context, externalService(context))
+            // Never null: the system default may be our own proxy → infinite self-binding.
+            val external = externalService(context)
+                ?: throw IllegalStateException("Aucun moteur de reconnaissance vocale externe installé")
+            SpeechRecognizer.createSpeechRecognizer(context, external)
         }
 
     /** First recognition service that isn't ours, preferring Google's. Null = system default. */

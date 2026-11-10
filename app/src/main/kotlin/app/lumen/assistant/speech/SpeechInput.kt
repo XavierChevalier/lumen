@@ -35,7 +35,13 @@ class SpeechInput(private val context: Context) {
 
         fun start(onDevice: Boolean) {
             recognizer?.destroy()
-            recognizer = RecognizerFactory.create(context, onDevice).apply {
+            recognizer = null
+            val created = runCatching { RecognizerFactory.create(context, onDevice) }.getOrElse {
+                trySend(SpeechEvent.Failed(SpeechRecognizer.ERROR_CLIENT))
+                close()
+                return
+            }
+            recognizer = created.apply {
                 setRecognitionListener(
                     object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {

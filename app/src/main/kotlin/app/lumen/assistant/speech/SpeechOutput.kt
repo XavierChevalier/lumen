@@ -37,11 +37,19 @@ class SpeechOutput(context: Context) {
 
     @Volatile
     private var ready = false
+
+    @Volatile
+    private var failed = false
     private var locale: Locale = Locale.FRANCE
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         ready = status == TextToSpeech.SUCCESS
-        if (ready) {
+        if (!ready) {
+            // No TTS engine: degrade to text-only instead of hanging in SPEAKING forever.
+            failed = true
+            synchronized(backlog) { backlog.clear() }
+            idle()
+        } else {
             configure()
             synchronized(backlog) {
                 backlog.forEach(::speakNow)
@@ -56,6 +64,7 @@ class SpeechOutput(context: Context) {
     }
 
     fun say(text: String) {
+        if (failed) return
         val clean = SpeechText.sanitize(text)
         if (clean.isBlank()) return
         if (pending.getAndIncrement() == 0) {

@@ -53,6 +53,9 @@ class AssistantSession(context: Context, private val container: AppContainer) :
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        // Side key pressed again while showing: restart cleanly (one recognizer, one TTS queue).
+        controller.value?.dispose()
+        scope?.cancel()
         owner.show()
         val newScope = MainScope().also { scope = it }
         container.host.attach(this)

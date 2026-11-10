@@ -16,7 +16,10 @@ class AssistantRecognitionService : RecognitionService() {
 
     override fun onStartListening(recognizerIntent: Intent, listener: Callback) {
         release()
-        delegate = RecognizerFactory.create(this).apply {
+        delegate = runCatching { RecognizerFactory.create(this) }.getOrElse {
+            runCatching { listener.error(SpeechRecognizer.ERROR_CLIENT) }
+            return
+        }.apply {
             setRecognitionListener(Forwarder(listener))
             startListening(recognizerIntent)
         }
