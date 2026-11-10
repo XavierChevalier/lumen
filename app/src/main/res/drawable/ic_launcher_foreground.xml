@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three overlapping light orbs, echoing the in-app voice orb. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#7C8CFF"
+        android:pathData="M48,54m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillAlpha="0.75"
+        android:fillColor="#4FD1C5"
+        android:pathData="M60,48m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+    <path
+        android:fillAlpha="0.7"
+        android:fillColor="#F472B6"
+        android:pathData="M58,62m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M55,55m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+</vector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumen</string>
+    <string name="auto_send_label">Lumen · envoi automatique</string>
+    <string name="auto_send_description">Appuie sur « Envoyer » dans WhatsApp, Signal, Telegram ou Messenger uniquement juste après que Lumen a ouvert une conversation pré-remplie à ta demande (fenêtre de 30 s). Ne lit rien d\'autre.</string>
+</resources>

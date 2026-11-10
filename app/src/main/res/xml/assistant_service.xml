@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="app.lumen.assistant.system.AssistantRecognitionService"
+    android:sessionService="app.lumen.assistant.system.AssistantSessionService"
+    android:settingsActivity="app.lumen.assistant.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
+    android:supportsLocalInteraction="true" />
