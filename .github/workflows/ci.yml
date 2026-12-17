@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job on purpose: a private repository pays for Actions minutes, rounded
-  # up per job, and every job would set up Java, Gradle and the Android SDK again.
+  # One job on purpose: every job would set up Java, Gradle and the Android SDK
+  # again, and the steps share one Gradle daemon and its caches.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # One grouped pull request a week per ecosystem: each one costs a CI run.
+  # One grouped pull request a week per ecosystem.
   - package-ecosystem: gradle
     directory: /
     schedule:
