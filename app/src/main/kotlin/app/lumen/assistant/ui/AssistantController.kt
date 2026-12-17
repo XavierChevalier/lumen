@@ -3,8 +3,8 @@ package app.lumen.assistant.ui
 import app.lumen.assistant.data.AppSettings
 import app.lumen.assistant.device.AssistantHost
 import app.lumen.assistant.speech.SpeechEvent
-import app.lumen.assistant.speech.SpeechInput
-import app.lumen.assistant.speech.SpeechOutput
+import app.lumen.assistant.speech.VoiceInput
+import app.lumen.assistant.speech.VoiceOutput
 import app.lumen.core.agent.AgentEvent
 import app.lumen.core.agent.AssistantAgent
 import app.lumen.core.agent.ConfirmationGate
@@ -42,8 +42,8 @@ class AssistantController(
     llm: LlmClient,
     tools: () -> ToolRegistry,
     private val memory: ConversationMemory,
-    private val speechIn: SpeechInput,
-    private val speechOut: SpeechOutput,
+    private val speechIn: VoiceInput,
+    private val speechOut: VoiceOutput,
     private val settings: () -> AppSettings,
     private val promptContext: () -> PromptContext,
     private val host: AssistantHost,
@@ -66,8 +66,18 @@ class AssistantController(
     private val chunker = SentenceChunker()
     private var separatorPending = false
 
+    /** The model is done with the turn: only the reading of its answer is left. */
+    private var answerComplete = false
+
+    /** The reading was cut short while the answer was still streaming: the rest of it stays silent. */
+    private var muted = false
+
     private val voice: Boolean
         get() = settings().voiceReplies
+
+    /** Whether the answer in progress is read aloud. */
+    private val speakAnswer: Boolean
+        get() = voice && !muted
 
     fun onShown() {
         if (settings().listenOnOpen && hasMicPermission()) listen() else _state.update { it.copy(keyboard = true) }
@@ -87,7 +97,13 @@ class AssistantController(
             Phase.LISTENING -> stopListening()
             Phase.SPEAKING -> {
                 speechOut.stop()
-                if (turnJob?.isActive != true) listen() // barge-in once the answer is complete
+                if (answerComplete) {
+                    // Barge-in: the turn was only waiting for the end of the reading.
+                    turnJob?.cancel()
+                    listen()
+                } else {
+                    muted = true
+                }
             }
             Phase.THINKING -> cancelTurn()
             Phase.IDLE -> listen()
@@ -95,11 +111,17 @@ class AssistantController(
     }
 
     override fun onSubmitText(text: String) {
-        if (pendingConfirmation != null) {
-            YesNoClassifier.classify(text)?.let(::onConfirm)
+        if (pendingConfirmation == null) {
+            submit(text)
             return
         }
-        submit(text)
+        val answer = YesNoClassifier.classify(text)
+        if (answer != null) {
+            onConfirm(answer)
+        } else {
+            // The text field is already empty again: say why nothing happened.
+            _state.update { it.copy(error = "Réponds par oui ou par non.") }
+        }
     }
 
     override fun onToggleKeyboard() {
@@ -109,16 +131,23 @@ class AssistantController(
     }
 
     override fun onConfirm(accepted: Boolean) {
-        pendingConfirmation?.complete(accepted)
+        // The question may still be read aloud at this point: the answer is in, cut it short.
+        if (pendingConfirmation?.complete(accepted) == true) speechOut.stop()
     }
 
     // endregion
 
     // region Listening
 
-    private fun listen(onFinal: (String) -> Unit = ::submit) {
+    private fun listen() {
         if (!hasMicPermission()) {
-            _state.update { it.copy(error = "Micro non autorisé : ouvre Lumen pour l'activer.", keyboard = true) }
+            _state.update {
+                it.copy(
+                    phase = Phase.IDLE,
+                    error = "Micro non autorisé : ouvre Lumen pour l'activer.",
+                    keyboard = true,
+                )
+            }
             return
         }
         listenJob?.cancel()
@@ -131,7 +160,7 @@ class AssistantController(
                     is SpeechEvent.Partial -> _state.update { it.copy(partial = event.text) }
                     is SpeechEvent.Final -> {
                         _state.update { it.copy(partial = "", level = 0f, phase = Phase.IDLE) }
-                        onFinal(event.text)
+                        heard(event.text)
                     }
                     is SpeechEvent.Failed -> _state.update {
                         it.copy(
@@ -146,6 +175,11 @@ class AssistantController(
             }
             _state.update { if (it.phase == Phase.LISTENING) it.copy(phase = Phase.IDLE, level = 0f) else it }
         }
+    }
+
+    /** What was heard answers the pending confirmation if there is one, and is a request otherwise. */
+    private fun heard(text: String) {
+        if (pendingConfirmation != null) YesNoClassifier.classify(text)?.let(::onConfirm) else submit(text)
     }
 
     private fun stopListening() {
@@ -165,8 +199,11 @@ class AssistantController(
             return
         }
         turnJob?.cancel()
+        speechOut.stop() // the previous answer may still be read aloud
         chunker.reset()
         separatorPending = false
+        answerComplete = false
+        muted = false
         val id = System.nanoTime()
         _state.update {
             it.copy(
@@ -182,8 +219,9 @@ class AssistantController(
                 }
                 memory.replace(result.transcript)
                 updateExchange(id) { ex -> if (ex.assistant.isBlank()) ex.copy(assistant = result.finalText) else ex }
-                if (voice) chunker.flush()?.let(speechOut::say)
+                if (speakAnswer) chunker.flush()?.let(speechOut::say)
                 _state.update { it.copy(phase = if (speechOut.speaking.value) Phase.SPEAKING else Phase.IDLE) }
+                answerComplete = true
                 speechOut.awaitIdle()
                 afterReply(result.finalText)
             } catch (e: CancellationException) {
@@ -222,13 +260,15 @@ class AssistantController(
                 }
                 updateExchange(id) { it.copy(assistant = it.assistant + delta) }
                 _state.update { if (it.phase == Phase.THINKING) it.copy(phase = Phase.SPEAKING) else it }
-                if (voice) chunker.push(delta).forEach(speechOut::say)
+                if (speakAnswer) chunker.push(delta).forEach(speechOut::say)
             }
             AgentEvent.StepCompleted -> {
-                if (voice) chunker.flush()?.let(speechOut::say)
+                if (speakAnswer) chunker.flush()?.let(speechOut::say)
                 separatorPending = _state.value.exchanges.lastOrNull()?.assistant?.isNotBlank() == true
             }
             is AgentEvent.ToolStarted -> {
+                // What was said before the action is read before it runs, and before its confirmation question.
+                if (speakAnswer) chunker.flush()?.let(speechOut::say)
                 updateExchange(id) {
                     it.copy(tools = it.tools + ToolActivity(event.callId, event.label, ToolActivity.Status.RUNNING))
                 }
@@ -264,13 +304,13 @@ class AssistantController(
             if (voice && !_state.value.keyboard) {
                 speechOut.say(request.summary.replace("→", ",") + ". Je confirme ?")
                 speechOut.awaitIdle()
-                if (answer.isActive) listen { heard -> YesNoClassifier.classify(heard)?.let(::onConfirm) }
+                if (answer.isActive) listen()
             }
             answer.await()
         } finally {
             pendingConfirmation = null
             listenJob?.cancel()
-            _state.update { it.copy(confirmation = null, phase = Phase.THINKING, partial = "") }
+            _state.update { it.copy(confirmation = null, phase = Phase.THINKING, partial = "", error = null) }
         }
     }
 

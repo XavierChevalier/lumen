@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Queued, sentence-by-sentence TTS. Ducks other audio while speaking. */
-class SpeechOutput(context: Context) {
+class SpeechOutput(context: Context) : VoiceOutput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -33,7 +33,7 @@ class SpeechOutput(context: Context) {
     private val generation = AtomicInteger(0)
     private val backlog = mutableListOf<String>()
     private val _speaking = MutableStateFlow(false)
-    val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+    override val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
     @Volatile
     private var ready = false
@@ -63,7 +63,7 @@ class SpeechOutput(context: Context) {
         if (ready) configure()
     }
 
-    fun say(text: String) {
+    override fun say(text: String) {
         if (failed) return
         val clean = SpeechText.sanitize(text)
         if (clean.isBlank()) return
@@ -74,14 +74,14 @@ class SpeechOutput(context: Context) {
         if (ready) speakNow(clean) else synchronized(backlog) { backlog += clean }
     }
 
-    fun stop() {
+    override fun stop() {
         generation.incrementAndGet()
         synchronized(backlog) { backlog.clear() }
         if (ready) tts.stop()
         idle()
     }
 
-    suspend fun awaitIdle() {
+    override suspend fun awaitIdle() {
         speaking.first { !it }
     }
 
