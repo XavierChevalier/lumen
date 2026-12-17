@@ -80,6 +80,17 @@ class OkHttpTransportTest {
     }
 
     @Test
+    fun `stream reports the headers of an error response, names in lower case`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "7").setBody("{}"))
+
+        val error = assertFailsWith<HttpException> {
+            transport.stream(HttpRequest("POST", url("/v1/messages"), body = "{}")) { }
+        }
+
+        assertEquals("7", error.headers["retry-after"])
+    }
+
+    @Test
     fun `stream fails with the status and body of an error response`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(529).setBody("""{"error":"overloaded"}"""))
 

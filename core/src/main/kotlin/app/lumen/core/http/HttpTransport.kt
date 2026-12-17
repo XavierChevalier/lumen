@@ -12,8 +12,12 @@ data class HttpResponse(val code: Int, val body: String) {
         get() = code in 200..299
 }
 
-class HttpException(val code: Int, val body: String) :
-    Exception("HTTP $code: ${body.take(300)}")
+/** [headers] are the response headers, names in lower case (`retry-after`). */
+class HttpException(
+    val code: Int,
+    val body: String,
+    val headers: Map<String, String> = emptyMap(),
+) : Exception("HTTP $code: ${body.take(300)}")
 
 /**
  * Port for network I/O. Android provides an OkHttp implementation; tests use fakes.
