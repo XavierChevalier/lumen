@@ -51,6 +51,11 @@ class OkHttpTransport(private val client: OkHttpClient) : HttpTransport {
                             onLine(line)
                         }
                     }
+                } catch (e: IOException) {
+                    // call.cancel() makes the blocked read throw "Socket closed": that is the
+                    // cancellation itself, not a network error to show (and read aloud) to the user.
+                    ensureActive()
+                    throw e
                 } finally {
                     canceller.cancel()
                 }

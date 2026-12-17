@@ -1,0 +1,138 @@
+name: Release
+
+# Once CI passes on a push to main, release-please opens or updates the
+# "chore: release X.Y.Z" pull request (next version from the commit messages,
+# Conventional Commits; CHANGELOG.md section; version.txt), the workflow merges
+# it, and release-please then tags vX.Y.Z and publishes the GitHub release with
+# its changelog section; the job below builds the signed APK from that tag and
+# attaches it. Nothing to merge by hand. See CONTRIBUTING.md#releases.
+
+on:
+  # After CI, not on the push itself: a main that fails CI is never released.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Rebuild and attach the APK of an existing release (vX.Y.Z). Empty: release what is on main."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    # CI on a push to main that passed (pull request runs of CI are not
+    # releases), or a run started by hand.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.tag == '') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created || steps.publish.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name || steps.publish.outputs.tag_name }}
+    steps:
+      # Checked first: a release without its APK is worse than no release.
+      - name: The signing key is configured
+        env:
+          LUMEN_KEYSTORE_B64: ${{ secrets.LUMEN_KEYSTORE_B64 }}
+        run: |
+          if [[ -z "${LUMEN_KEYSTORE_B64}" ]]; then
+            echo "::error::Secret LUMEN_KEYSTORE_B64 is missing: nothing is released. See CONTRIBUTING.md#signing-key."
+            exit 1
+          fi
+      - id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          # A personal token lets the release pull request trigger CI; the
+          # default token cannot (GitHub blocks workflow chains it starts).
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      # The release pull request only writes the version and the changelog
+      # of a main that just passed CI: merge it at once. Found by its label,
+      # not by the step's `pr` output: release-please leaves that output
+      # empty when the pull request was already open and did not change.
+      # GitHub may still be computing whether it can be merged right after
+      # release-please pushed it, hence the few tries.
+      - id: merge
+        name: Merge the release pull request
+        if: steps.release.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          number="$(gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" \
+            --jq '[.[] | select(any(.labels[]; .name == "autorelease: pending"))][0].number // empty')"
+          if [[ -z "${number}" ]]; then
+            echo "No release pull request open."
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5; do
+            if gh api -X PUT "repos/${REPO}/pulls/${number}/merge" -f merge_method=squash; then
+              echo "merged=true" >>"${GITHUB_OUTPUT}"
+              exit 0
+            fi
+            echo "merge of #${number} refused (try ${attempt}/5), retrying" >&2
+            sleep $((attempt * 10))
+          done
+          exit 1
+      # A merge made with the workflow's token starts no workflow: this run
+      # tags and publishes the release itself.
+      - id: publish
+        if: steps.merge.outputs.merged == 'true'
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+  apk:
+    needs: release-please
+    # Also when release-please was skipped: a run started by hand with a tag.
+    if: >-
+      always() &&
+      (needs.release-please.outputs.release_created == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+      - name: Signed release APK
+        env:
+          LUMEN_KEYSTORE_B64: ${{ secrets.LUMEN_KEYSTORE_B64 }}
+        run: |
+          export LUMEN_KEYSTORE_FILE="${RUNNER_TEMP}/lumen-release.p12"
+          base64 -d <<<"${LUMEN_KEYSTORE_B64}" >"${LUMEN_KEYSTORE_FILE}"
+          ./gradlew :app:assembleRelease --stacktrace
+          rm -f "${LUMEN_KEYSTORE_FILE}"
+          cp app/build/outputs/apk/release/app-release.apk "lumen-${TAG#v}.apk"
+      - name: The APK is the released version, signed with the release key
+        run: scripts/verify-apk.sh "lumen-${TAG#v}.apk" "${TAG#v}"
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum "lumen-${TAG#v}.apk" >"lumen-${TAG#v}.apk.sha256"
+          gh release upload "${TAG}" "lumen-${TAG#v}.apk" "lumen-${TAG#v}.apk.sha256" --clobber

@@ -12,3 +12,5 @@ build/
 *.aab
 *.jks
 *.keystore
+# The shared debug key is not a secret (app/build.gradle.kts).
+!/app/debug.keystore
