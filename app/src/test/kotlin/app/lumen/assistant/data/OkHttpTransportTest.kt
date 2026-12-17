@@ -2,13 +2,20 @@ package app.lumen.assistant.data
 
 import app.lumen.core.http.HttpException
 import app.lumen.core.http.HttpRequest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -82,5 +89,32 @@ class OkHttpTransportTest {
 
         assertEquals(529, error.code)
         assertEquals("""{"error":"overloaded"}""", error.body)
+    }
+
+    @Test
+    fun `cancelling a stream stops it while the server is still sending`() = runBlocking {
+        // Six bytes per second: the whole body would take close to a minute.
+        server.enqueue(MockResponse().setBody("first\n" + "x".repeat(300)).throttleBody(6, 1, TimeUnit.SECONDS))
+        val firstLine = CompletableDeferred<String>()
+
+        val reading = launch {
+            transport.stream(HttpRequest("GET", url("/slow"))) { firstLine.complete(it) }
+        }
+
+        withTimeout(5_000) {
+            assertEquals("first", firstLine.await())
+            reading.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `a connection the server drops mid-answer is still reported as a network error`() = runBlocking<Unit> {
+        server.enqueue(
+            MockResponse().setBody("first\n" + "x".repeat(300)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+        )
+
+        assertFailsWith<IOException> {
+            transport.stream(HttpRequest("GET", url("/dropped"))) { }
+        }
     }
 }
