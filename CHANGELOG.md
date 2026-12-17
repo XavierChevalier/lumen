@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1](https://github.com/XavierChevalier/lumen/compare/v0.1.0...v0.1.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* attach the APK to the release ([d656058](https://github.com/XavierChevalier/lumen/commit/d6560580885780221e12ae5e7cb2f2b33521870c))
+* attach the APK to the release ([815fe2c](https://github.com/XavierChevalier/lumen/commit/815fe2c38a08719c1be10abb6b8ab52bf2168c99))
+* the orb now stops the speech for good and a late "oui" confirms the action ([cb8b36d](https://github.com/XavierChevalier/lumen/commit/cb8b36d9162cf83ce3354aedb5da308071fb4664))
+* the orb now stops the speech for good and a late "oui" confirms the action ([ad03741](https://github.com/XavierChevalier/lumen/commit/ad0374111a775ec63e9aad210dae6e859c1eebed))
+
 ## 0.1.0 (2026-12-17)
 
 
