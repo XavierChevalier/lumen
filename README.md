@@ -20,7 +20,7 @@ Les actions sortantes ou difficiles à annuler (messages, écritures GitHub) dem
 ## Architecture
 
 ```
-core/  (Kotlin JVM pur, 100 % testé, zéro Android)
+core/  (Kotlin JVM pur, testé sans téléphone, zéro Android)
   llm/        LlmClient (port) · AnthropicClient (SSE streaming, tool use)
   agent/      AssistantAgent (boucle tool-use) · ConfirmationGate · ConversationMemory · SystemPrompt
   tools/      home/ github/ device/ web/  — un AssistantTool par capacité (OCP)
@@ -59,15 +59,19 @@ Choix notables :
 - **DI manuelle** (`AppContainer`) : graphe minuscule, pas de codegen.
 - **Outils dynamiques** : une intégration n'est exposée au modèle que si ses identifiants sont configurés.
 
-## Build
+## Build, tests, releases
 
 ```bash
-./gradlew :core:test            # tests unitaires (JUnit 5)
-./gradlew :app:assembleDebug    # APK
+./gradlew :core:test :app:testDebugUnitTest   # tests unitaires (core : JUnit 5 ; app : JUnit 4)
+./gradlew :app:lintDebug                      # lint Android
+./gradlew :app:assembleDebug                  # APK « Lumen debug », s'installe à côté de la version publiée
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-La CI (`.github/workflows/ci.yml`) lance tests + lint + APK à chaque push et publie l'APK en artefact.
+- **CI** (`.github/workflows/ci.yml`) : tests + couverture, lint, APK debug et release à chaque pull request ; l'APK debug est publié en artefact.
+- **Release** (`.github/workflows/release.yml`) : chaque merge `feat`/`fix`/`perf` sur `main` publie une [release GitHub](https://github.com/XavierChevalier/lumen/releases/latest) `vX.Y.Z` avec son changelog et l'APK signé `lumen-X.Y.Z.apk`, sans rien faire à la main.
+
+Détails (types de commit, clé de signature, réglages du repo) : [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Mise en route (S25 Ultra)
 

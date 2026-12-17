@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kover)
 }
 
 kotlin {
@@ -22,4 +23,13 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
+kover {
+    reports {
+        verify {
+            // The core is where the logic lives and it has no excuse (no Android): keep it covered.
+            rule { minBound(85) }
+        }
+    }
 }

@@ -2,7 +2,19 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kover)
 }
+
+// version.txt is written by release-please (see CONTRIBUTING.md#releases).
+val appVersion = providers.fileContents(rootProject.layout.projectDirectory.file("version.txt")).asText.get().trim()
+
+// Android only installs an update whose versionCode is higher: 1.4.2 → 10402 (minor and patch stay below 100).
+val appVersionCode = appVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
+    (major * 10_000 + minor * 100 + patch).coerceAtLeast(1)
+}
+
+// Set by the release workflow, which decodes the LUMEN_KEYSTORE_B64 secret to a file.
+val releaseKeystore = providers.environmentVariable("LUMEN_KEYSTORE_FILE")
 
 android {
     namespace = "app.lumen.assistant"
@@ -12,17 +24,40 @@ android {
         applicationId = "app.lumen.assistant"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersion
+    }
+
+    signingConfigs {
+        // Committed on purpose (a debug key protects nothing): every debug APK, from CI or a laptop,
+        // carries the same signature and installs over the previous one.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        create("release") {
+            // The keystore itself is the secret; its password only exists because PKCS12 wants one.
+            storeFile = releaseKeystore.map { file(it) }.orNull
+            storePassword = "lumen-release"
+            keyAlias = "lumen"
+            keyPassword = "lumen-release"
+        }
     }
 
     buildTypes {
+        debug {
+            // Installs next to the released app, so a pull request can be tried without losing it.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Personal sideloaded app: sign with debug key unless you add your own signingConfig.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release keystore (a laptop, a pull request) the APK is debug-signed:
+            // it builds and runs, but cannot update an installed release.
+            signingConfig = signingConfigs.getByName(if (releaseKeystore.isPresent) "release" else "debug")
         }
     }
 
@@ -56,4 +91,9 @@ dependencies {
     implementation(libs.compose.icons)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.kotlin.test.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }
