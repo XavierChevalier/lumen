@@ -26,11 +26,11 @@ sealed interface SpeechEvent {
 }
 
 /** One utterance per collection. Must be collected on the main thread. */
-class SpeechInput(private val context: Context) {
+class SpeechInput(private val context: Context) : VoiceInput {
     @Volatile
     private var onDeviceUsable = true
 
-    fun listen(languageTag: String): Flow<SpeechEvent> = callbackFlow {
+    override fun listen(languageTag: String): Flow<SpeechEvent> = callbackFlow {
         var recognizer: SpeechRecognizer? = null
 
         fun start(onDevice: Boolean) {
