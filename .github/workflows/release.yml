@@ -112,6 +112,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
+      # The checks come from the branch the workflow runs on, not from the tag:
+      # rebuilding an older release uses today's script and today's pinned key.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .release-tools
+          sparse-checkout: |
+            scripts/verify-apk.sh
+            app/release-cert.sha256
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -129,7 +138,7 @@ jobs:
           rm -f "${LUMEN_KEYSTORE_FILE}"
           cp app/build/outputs/apk/release/app-release.apk "lumen-${TAG#v}.apk"
       - name: The APK is the released version, signed with the release key
-        run: scripts/verify-apk.sh "lumen-${TAG#v}.apk" "${TAG#v}"
+        run: .release-tools/scripts/verify-apk.sh "lumen-${TAG#v}.apk" "${TAG#v}"
       - name: Attach the APK to the release
         env:
           GH_TOKEN: ${{ github.token }}

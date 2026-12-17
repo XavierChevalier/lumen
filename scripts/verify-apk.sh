@@ -39,12 +39,17 @@ main() {
     exit 1
   fi
 
-  local expected actual
+  # "Signer #1 certificate SHA-256 digest: …" or, depending on the apksigner
+  # version and the signature scheme, "Signer (minSdkVersion=…) certificate …":
+  # every signer must be the release key.
+  local expected certs actual
   expected="$(tr -d '[:space:]' <"${repo_root}/app/release-cert.sha256")"
-  actual="$("$(build_tool apksigner)" verify --print-certs "${apk}" |
-    sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+  certs="$("$(build_tool apksigner)" verify --print-certs "${apk}" 2>&1)"
+  actual="$(sed -n 's/^Signer .*certificate SHA-256 digest: //p' <<<"${certs}" | sort -u)"
   if [[ "${actual}" != "${expected}" ]]; then
     echo "signed with ${actual:-no certificate}, expected the release key ${expected}" >&2
+    echo "apksigner said:" >&2
+    echo "${certs}" >&2
     exit 1
   fi
 
