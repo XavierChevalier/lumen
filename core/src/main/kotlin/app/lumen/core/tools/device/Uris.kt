@@ -46,19 +46,31 @@ object NavigationUris {
 }
 
 object PhoneNumbers {
-    /** "06 12 34 56 78" + "33" → "+33612345678". Returns null if not a plausible number. */
+    /**
+     * "06 12 34 56 78" + "33" → "+33612345678". Short codes ("36179", "114") are kept as dialled.
+     * Returns null if not a plausible number, or if it needs a country code and none is set.
+     */
     fun toE164(raw: String, defaultCountryCode: String): String? {
         val trimmed = raw.trim()
-        val digits = trimmed.filter { it.isDigit() }
-        if (digits.length < 6) return null
+        val international = trimmed.startsWith("+") || trimmed.startsWith("00")
+        // "+33 (0)6 12 34 56 78": the trunk zero is not dialled from abroad.
+        val digits = (if (international) trimmed.replace(trunkZero, "") else trimmed).filter { it.isDigit() }
+        val countryCode = defaultCountryCode.filter { it.isDigit() }.trimStart('0')
         return when {
-            trimmed.startsWith("+") -> "+$digits"
-            digits.startsWith("00") -> "+${digits.drop(2)}"
-            digits.startsWith("0") -> "+${defaultCountryCode.trimStart('+')}${digits.drop(1)}"
-            else -> "+$digits"
+            trimmed.startsWith("+") -> "+$digits".takeIf { digits.length >= MIN_DIGITS }
+            international -> "+${digits.drop(2)}".takeIf { digits.length >= MIN_DIGITS + 2 }
+            digits.startsWith("0") ->
+                "+$countryCode${digits.drop(1)}".takeIf { digits.length >= MIN_DIGITS && countryCode.isNotEmpty() }
+            digits.length in shortCode -> digits
+            digits.length >= MIN_DIGITS -> "+$digits"
+            else -> null
         }
     }
 
     fun looksLikeNumber(raw: String) = raw.isNotBlank() && raw.all { it.isDigit() || it in "+ .-()" } &&
-        raw.count { it.isDigit() } >= 6
+        raw.count { it.isDigit() } >= shortCode.first
+
+    private val trunkZero = Regex("\\(\\s*0\\s*\\)")
+    private val shortCode = 3..6
+    private const val MIN_DIGITS = 6
 }

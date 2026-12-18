@@ -20,7 +20,7 @@ keeps the debug APK as an artifact (`lumen-debug-apk`).
 | `app` | the JVM (`app/src/test`) | JUnit 4, OkHttp's MockWebServer for the HTTP adapter |
 
 Logic belongs in `core`, behind a port, where it is tested without a phone;
-`app` holds the Android adapters. `:core:koverVerify` fails under 85 % of
+`app` holds the Android adapters. `:core:koverVerify` fails under 95 % of
 lines covered.
 
 ## Trying a build on the phone

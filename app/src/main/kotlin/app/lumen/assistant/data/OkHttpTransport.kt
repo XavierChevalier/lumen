@@ -42,7 +42,7 @@ class OkHttpTransport(private val client: OkHttpClient) : HttpTransport {
                 try {
                     call.await().use { response ->
                         if (!response.isSuccessful) {
-                            throw HttpException(response.code, response.body?.string().orEmpty())
+                            throw HttpException(response.code, response.body?.string().orEmpty(), response.headerMap())
                         }
                         val source = response.body?.source() ?: return@use
                         while (true) {
@@ -70,6 +70,9 @@ class OkHttpTransport(private val client: OkHttpClient) : HttpTransport {
             ?: if (method in setOf("POST", "PUT", "PATCH")) "".toRequestBody(mediaType) else null
         return builder.method(method, requestBody).build()
     }
+
+    private fun Response.headerMap(): Map<String, String> =
+        headers.names().associate { it.lowercase() to header(it).orEmpty() }
 
     private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { cancel() }

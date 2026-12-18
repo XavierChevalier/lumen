@@ -9,15 +9,25 @@ import app.lumen.core.http.HttpTransport
 class FakeHttpTransport : HttpTransport {
     val requests = mutableListOf<HttpRequest>()
     private val routes = mutableListOf<Pair<(HttpRequest) -> Boolean, HttpResponse>>()
-    private val streams = mutableListOf<Pair<(HttpRequest) -> Boolean, List<String>>>()
+    private val streams = mutableListOf<Pair<(HttpRequest) -> Boolean, suspend (suspend (String) -> Unit) -> Unit>>()
 
     fun on(method: String, urlSuffix: String, code: Int = 200, body: String = "{}") = apply {
         routes += ({ r: HttpRequest -> r.method == method && r.url.endsWith(urlSuffix) } to
             HttpResponse(code, body))
     }
 
-    fun onStream(urlSuffix: String, lines: List<String>) = apply {
-        streams += ({ r: HttpRequest -> r.url.endsWith(urlSuffix) } to lines)
+    /** Several streams on one url are served in the order they were declared; the last one stays. */
+    fun onStream(urlSuffix: String, lines: List<String>) = onStream(urlSuffix) { emit -> lines.forEach { emit(it) } }
+
+    /** A stream that fails: before anything was received, or after [lines] (connection cut midway). */
+    fun onStreamFailure(urlSuffix: String, error: Exception, lines: List<String> = emptyList()) =
+        onStream(urlSuffix) { emit ->
+            lines.forEach { emit(it) }
+            throw error
+        }
+
+    fun onStream(urlSuffix: String, script: suspend (emit: suspend (String) -> Unit) -> Unit) = apply {
+        streams += ({ r: HttpRequest -> r.url.endsWith(urlSuffix) } to script)
     }
 
     override suspend fun execute(request: HttpRequest): HttpResponse {
@@ -28,9 +38,9 @@ class FakeHttpTransport : HttpTransport {
 
     override suspend fun stream(request: HttpRequest, onLine: suspend (String) -> Unit) {
         requests += request
-        val lines = streams.firstOrNull { it.first(request) }?.second
+        val script = streams.firstOrNull { it.first(request) }?.second
             ?: throw HttpException(404, "no fake stream for ${request.url}")
         if (streams.size > 1) streams.removeAt(streams.indexOfFirst { it.first(request) })
-        lines.forEach { onLine(it) }
+        script(onLine)
     }
 }

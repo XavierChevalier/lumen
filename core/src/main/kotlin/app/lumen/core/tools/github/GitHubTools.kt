@@ -3,6 +3,9 @@ package app.lumen.core.tools.github
 import app.lumen.core.agent.AssistantTool
 import app.lumen.core.agent.Sensitivity
 import app.lumen.core.agent.ToolOutput
+import app.lumen.core.http.HttpException
+import app.lumen.core.json.LenientJson
+import app.lumen.core.json.ToolInputException
 import app.lumen.core.json.asArrayOrEmpty
 import app.lumen.core.json.asObjectOrNull
 import app.lumen.core.json.booleanOr
@@ -12,6 +15,9 @@ import app.lumen.core.json.stringOrNull
 import app.lumen.core.json.stringValue
 import app.lumen.core.llm.ToolSpec
 import app.lumen.core.text.TextMatching
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -94,9 +100,12 @@ class CreateBranchTool(private val gh: GitHubClient) : AssistantTool {
         val from = input.stringOrNull("from")
             ?: gh.get("repos/$repo").jsonObject["default_branch"].stringValue()
             ?: "main"
-        val sha = gh.get("repos/$repo/git/ref/heads/$from").jsonObject["object"].asObjectOrNull()
-            ?.get("sha").stringValue()
-            ?: return ToolOutput.error("Branch '$from' not found in $repo")
+        val sha = try {
+            gh.get("repos/$repo/git/ref/heads/$from").jsonObject["object"].asObjectOrNull()?.get("sha").stringValue()
+        } catch (e: HttpException) {
+            if (e.code != 404) throw e
+            null
+        } ?: return ToolOutput.error("Branch '$from' not found in $repo")
         gh.post(
             "repos/$repo/git/refs",
             buildJsonObject {
@@ -166,13 +175,23 @@ class ClaudeCodeTaskTool(private val gh: GitHubClient) : AssistantTool {
 
     override fun sensitivity(input: JsonObject) = Sensitivity.CONFIRM
 
-    override fun describe(input: JsonObject) = "Claude Code · ${input.stringOrNull("repo")} : ${input.stringOrNull("instruction")?.take(80)}"
+    override fun describe(input: JsonObject): String {
+        val issue = runCatching { input.issueNumber() }.getOrNull()?.let { " #$it" }.orEmpty()
+        return "Claude Code · ${input.stringOrNull("repo")}$issue : ${input.stringOrNull("instruction")?.take(80)}"
+    }
+
+    /** 12, "12" or "#12". Anything else is refused: a new issue must not be opened by mistake. */
+    private fun JsonObject.issueNumber(): Int? {
+        val raw = stringOrNull("issue_number") ?: return null
+        return raw.removePrefix("#").trim().toIntOrNull()?.takeIf { it > 0 }
+            ?: throw ToolInputException("issue_number must be the number of an existing issue or PR, got '$raw'")
+    }
 
     override suspend fun execute(input: JsonObject): ToolOutput {
         val repo = input.repo()
         val instruction = input.requireString("instruction")
         val body = "@claude $instruction\n\n_Demandé depuis Lumen._"
-        val existing = input.stringOrNull("issue_number")
+        val existing = input.issueNumber()
         val created = if (existing != null) {
             gh.post("repos/$repo/issues/$existing/comments", buildJsonObject { put("body", body) })
         } else {
@@ -210,12 +229,42 @@ class GitHubApiTool(private val gh: GitHubClient) : AssistantTool {
     override fun describe(input: JsonObject) = "GitHub · ${input.stringOrNull("method")} ${input.stringOrNull("path")}"
 
     override suspend fun execute(input: JsonObject): ToolOutput {
-        val response = gh.raw(input.requireString("method"), input.requireString("path"), input["body"]?.toString())
-        return ToolOutput.ok("HTTP ${response.code}\n${response.body.take(MAX_BODY)}")
+        val method = input.requireString("method")
+        // A read carries no body, and HTTP clients refuse one on a GET.
+        val body = input["body"]?.takeUnless { it is JsonNull || method.uppercase() == "GET" }?.toString()
+        val response = gh.raw(method, input.requireString("path"), body)
+        val answer = readable(response.body)
+        val cut = answer.length - MAX_BODY
+        return ToolOutput.ok(
+            "HTTP ${response.code}\n${answer.take(MAX_BODY)}" +
+                if (cut > 0) "\n… [truncated, $cut more characters: ask for less with per_page and page]" else "",
+        )
+    }
+
+    /**
+     * Most of a GitHub answer is links back into the API and the same user record again and again:
+     * without them a page of results fits in what the model reads. Links for people (html_url) stay.
+     */
+    private fun readable(body: String): String =
+        runCatching { LenientJson.parseToJsonElement(body).withoutNoise(nested = false).toString() }.getOrDefault(body)
+
+    private fun JsonElement.withoutNoise(nested: Boolean): JsonElement = when (this) {
+        is JsonArray -> JsonArray(map { it.withoutNoise(nested = true) })
+        is JsonObject -> if (nested && "login" in this) {
+            getValue("login")
+        } else {
+            JsonObject(
+                filter { (key, value) -> key !in NOISE && value.stringValue()?.startsWith(API_LINK) != true }
+                    .mapValues { it.value.withoutNoise(nested = true) },
+            )
+        }
+        else -> this
     }
 
     private companion object {
-        const val MAX_BODY = 6_000
+        const val MAX_BODY = 12_000
+        const val API_LINK = "https://api.github.com/"
+        val NOISE = setOf("node_id", "gravatar_id", "avatar_url")
     }
 }
 

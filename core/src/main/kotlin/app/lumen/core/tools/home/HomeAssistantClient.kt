@@ -40,8 +40,11 @@ class HomeAssistantClient(
         }
     }
 
-    suspend fun callService(domain: String, service: String, data: JsonObject): String =
-        call("POST", "/api/services/$domain/$service", data).body
+    suspend fun callService(domain: String, service: String, data: JsonObject): String {
+        // Both end up in the path: "turn_on/../../lock/unlock" would call another service than the one named.
+        require(isServiceId(domain) && isServiceId(service)) { "Invalid Home Assistant service '$domain.$service'" }
+        return call("POST", "/api/services/$domain/$service", data).body
+    }
 
     /** HA's own NLU (Assist): handles aliases, areas, French sentences natively. */
     suspend fun converse(text: String, language: String): String {
@@ -73,5 +76,12 @@ class HomeAssistantClient(
                 body = body?.toString(),
             ),
         ).requireSuccess()
+    }
+
+    companion object {
+        private val serviceId = Regex("[a-z0-9_]+")
+
+        /** Domains and services are lowercase slugs ("light", "turn_off"). */
+        fun isServiceId(name: String) = serviceId.matches(name)
     }
 }
