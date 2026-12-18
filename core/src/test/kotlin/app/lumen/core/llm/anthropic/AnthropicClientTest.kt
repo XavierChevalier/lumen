@@ -332,6 +332,26 @@ class AnthropicClientTest {
     }
 
     @Test
+    fun `an account without credit is told to add credit, not to check the model`() = runTest {
+        // Word for word what the API answered on the phone: a 400 "invalid_request_error", not a billing error.
+        val outOfCredit = HttpException(
+            400,
+            """{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low """ +
+                """to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},""" +
+                """"request_id":"req_011abc"}""",
+        )
+        transport.onStreamFailure("/v1/messages", outOfCredit)
+
+        val error = assertFailsWith<LlmException> { client.complete(hello) {} }
+
+        assertEquals(
+            "Le compte Anthropic n'a plus de crédit ou a un problème de paiement. Vérifie-le dans la console Anthropic.",
+            error.message,
+        )
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
     fun `a lost connection is tried again while nothing has been said yet`() = runTest {
         transport
             .onStreamFailure("/v1/messages", IOException("Connection reset"))

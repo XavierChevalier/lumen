@@ -24,6 +24,12 @@ internal data class AnthropicError(
     private val spendLimitReached: Boolean
         get() = code?.endsWith("spend_limit_reached") == true
 
+    // An empty prepaid balance answers 400 "invalid_request_error", with no error code:
+    // only the sentence tells it apart from a malformed request.
+    private val outOfCredit: Boolean
+        get() = type == "billing_error" || status == 402 ||
+            message?.contains("credit balance", ignoreCase = true) == true
+
     /** Worth sending the same request again shortly. The API's own `x-should-retry` verdict wins. */
     val transient: Boolean
         get() = when {
@@ -41,7 +47,7 @@ internal data class AnthropicError(
                 "Le plafond de dépense du compte Anthropic est atteint. Augmente-le dans la console Anthropic."
             type == "authentication_error" || status == 401 ->
                 "La clé API Anthropic est refusée. Vérifie-la dans les réglages."
-            type == "billing_error" || status == 402 ->
+            outOfCredit ->
                 "Le compte Anthropic n'a plus de crédit ou a un problème de paiement. " +
                     "Vérifie-le dans la console Anthropic."
             type == "permission_error" || status == 403 ->
