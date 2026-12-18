@@ -28,4 +28,22 @@ class TextMatchingTest {
         assertEquals(listOf("Google Maps"), TextMatching.best("maps", apps) { listOf(it) })
         assertTrue(TextMatching.best("zzzz", apps) { listOf(it) }.isEmpty())
     }
+
+    @Test
+    fun `articles and word order do not prevent a match`() {
+        val names = listOf("Salon lumière plafond", "Cuisine", "Chambre")
+        assertEquals(listOf("Salon lumière plafond"), TextMatching.best("la lumière du salon", names) { listOf(it) })
+        assertEquals(listOf("Cuisine"), TextMatching.best("la cuisine", names) { listOf(it) })
+    }
+
+    @Test
+    fun `a name made of an article still matches itself first`() {
+        val apps = listOf("Le Monde", "Monde des jeux")
+        assertEquals("Le Monde", TextMatching.best("le monde", apps) { listOf(it) }.first())
+    }
+
+    @Test
+    fun `nothing matches an empty request`() {
+        assertTrue(TextMatching.best(" ! ", listOf("Maps")) { listOf(it) }.isEmpty())
+    }
 }

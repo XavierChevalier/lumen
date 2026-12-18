@@ -23,16 +23,21 @@ class OpenAppTool(private val launcher: DeviceLauncher) : AssistantTool {
         val name = input.requireString("name")
         val apps = launcher.installedApps()
         val matches = TextMatching.best(name, apps, threshold = 0.55) { listOf(it.label, it.packageName) }
+        // The user may have used another word than the label ("navigateur" for Chrome): let the model choose.
         val best = matches.firstOrNull()
             ?: return ToolOutput.error(
-                "No app matches '$name'. Closest: " +
-                    TextMatching.best(name, apps, 0.3) { listOf(it.label) }.take(5).joinToString { it.label },
+                "No app matches '$name'. Installed apps: " +
+                    apps.map { it.label }.distinct().sorted().take(MAX_LISTED).joinToString(),
             )
         return if (launcher.launchApp(best.packageName)) {
             ToolOutput.ok("Opened ${best.label}")
         } else {
             ToolOutput.error("Could not launch ${best.label}")
         }
+    }
+
+    private companion object {
+        const val MAX_LISTED = 200
     }
 }
 
@@ -71,8 +76,13 @@ class OpenUrlTool(private val launcher: DeviceLauncher) : AssistantTool {
     override fun describe(input: JsonObject) = "Ouvrir ${input.stringOrNull("url")}"
 
     override suspend fun execute(input: JsonObject): ToolOutput {
-        val url = input.requireString("url")
+        val url = input.requireString("url").let { if (bareWebAddress.matches(it)) "https://$it" else it }
         return if (launcher.openUri(url)) ToolOutput.ok("Opened $url") else ToolOutput.error("Nothing can open $url")
+    }
+
+    private companion object {
+        /** "lemonde.fr/sport", "example.org:8443": a host said without its scheme (not "tel:…", "spotify:…"). */
+        val bareWebAddress = Regex("""[\w-]+(\.[\w-]+)+(:\d+)?([/?#].*)?""")
     }
 }
 
@@ -95,18 +105,28 @@ class SendMessageTool(
 
     override fun sensitivity(input: JsonObject) = Sensitivity.CONFIRM
 
-    override fun describe(input: JsonObject) =
-        "${MessageChannel.from(input.stringOrNull("channel")).label} → ${input.stringOrNull("recipient")} : " +
+    override fun describe(input: JsonObject): String {
+        val channel = input.stringOrNull("channel")
+        return "${MessageChannel.from(channel)?.label ?: channel} → ${input.stringOrNull("recipient")} : " +
             "« ${input.stringOrNull("text")} »"
+    }
 
     override suspend fun execute(input: JsonObject): ToolOutput {
         val channel = MessageChannel.from(input.stringOrNull("channel"))
+            ?: return ToolOutput.error(
+                "Unknown channel '${input.stringOrNull("channel")}'. Nothing was sent. " +
+                    "Available: ${MessageChannel.entries.joinToString { it.id }}.",
+            )
         val text = input.requireString("text")
         val recipient = input.requireString("recipient")
 
         val phone: String? = when {
             PhoneNumbers.looksLikeNumber(recipient) -> PhoneNumbers.toE164(recipient, defaultCountryCode())
-            channel == MessageChannel.MESSENGER -> null
+                ?: return ToolOutput.error(
+                    "'$recipient' cannot be dialled: give it with its country code (+33…), " +
+                        "or set the default country code in Lumen's settings.",
+                )
+            !channel.byNumber -> null
             else -> when (val r = resolve(recipient)) {
                 is Resolution.One -> r.phone
                 is Resolution.Error -> return ToolOutput.error(r.message)
@@ -129,19 +149,32 @@ class SendMessageTool(
         val cc = defaultCountryCode()
         val found = contacts.search(name)
         if (found.isEmpty()) return Resolution.Error("No contact named '$name'. Ask the user for the number.")
-        val ranked = TextMatching.best(name, found, threshold = 0.0) { listOf(it.name) }
-        val exact = ranked.filter { TextMatching.normalize(it.name) == TextMatching.normalize(name) }
-        val pool = exact.ifEmpty { ranked }
-        val numbers = pool.flatMap { c -> c.phones.mapNotNull { PhoneNumbers.toE164(it, cc) }.map { c.name to it } }
-            .distinctBy { it.second }
+        // The directory searches loosely ("Jean Dupont" may come back as "Jean Martin"): only a contact
+        // whose name holds every word asked for is messaged without asking.
+        val named = TextMatching.best(name, found, threshold = NAMED) { listOf(it.name) }
+        val exact = named.filter { TextMatching.normalize(it.name) == TextMatching.normalize(name) }
+        val numbers = numbersOf(exact.ifEmpty { named }, cc)
         return when {
+            named.isEmpty() -> Resolution.Error(
+                "No contact named '$name'. Nothing was sent. Closest: " +
+                    numbersOf(found, cc).listed().ifEmpty { found.take(6).joinToString("; ") { it.name } } +
+                    ". Ask the user whether one of them is meant.",
+            )
             numbers.isEmpty() -> Resolution.Error("Contact '$name' has no phone number.")
             numbers.size == 1 -> Resolution.One(numbers.single().second)
-            else -> Resolution.Error(
-                "Ambiguous recipient. Candidates: " +
-                    numbers.take(6).joinToString("; ") { "${it.first} ${it.second}" },
-            )
+            else -> Resolution.Error("Ambiguous recipient. Candidates: ${numbers.listed()}")
         }
+    }
+
+    private fun numbersOf(contacts: List<Contact>, countryCode: String): List<Pair<String, String>> =
+        contacts.flatMap { c -> c.phones.mapNotNull { PhoneNumbers.toE164(it, countryCode) }.map { c.name to it } }
+            .distinctBy { it.second }
+
+    private fun List<Pair<String, String>>.listed() = take(6).joinToString("; ") { "${it.first} ${it.second}" }
+
+    private companion object {
+        /** [TextMatching.score] of a name that starts with, or holds every word of, the one asked for. */
+        const val NAMED = 0.8
     }
 }
 

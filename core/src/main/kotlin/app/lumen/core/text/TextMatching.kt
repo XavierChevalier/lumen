@@ -6,6 +6,9 @@ object TextMatching {
     private val diacritics = Regex("\\p{Mn}+")
     private val nonAlnum = Regex("[^a-z0-9]+")
 
+    /** Said around the name, absent from it: "la lumière du salon" is "Salon lumière". */
+    private val articles = setOf("le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "au", "aux")
+
     /** "Lumière du Salon!" → "lumiere du salon" */
     fun normalize(text: String): String =
         Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
@@ -24,7 +27,7 @@ object TextMatching {
         if (q == c) return 1.0
         if (c.startsWith(q)) return 0.95
         val cTokens = c.split(' ')
-        val qTokens = q.split(' ')
+        val qTokens = q.split(' ').filterNot { it in articles }.ifEmpty { q.split(' ') }
         if (qTokens.all { qt -> cTokens.any { it.startsWith(qt) } }) return 0.85
         if (c.contains(q)) return 0.8
         val distance = levenshtein(q, c)

@@ -40,6 +40,35 @@ class ConversationMemoryTest {
     }
 
     @Test
+    fun `an exchange longer than the limit is kept whole rather than forgotten`() {
+        fun toolUse(id: String) = ChatMessage(Role.ASSISTANT, listOf(ContentBlock.ToolUse(id, "t", JsonObject(emptyMap()))))
+        fun toolResult(id: String) = ChatMessage(Role.USER, listOf(ContentBlock.ToolResult(id, "ok")))
+        memory.replace(
+            listOf(
+                ChatMessage.user("q1"), ChatMessage.assistant("a1"),
+                ChatMessage.user("q2"), toolUse("1"), toolResult("1"), toolUse("2"), toolResult("2"),
+                ChatMessage.assistant("a2"),
+            ),
+        )
+        val kept = memory.snapshot()
+        assertEquals(listOf("q2", "", "", "", "", "a2"), kept.map { it.text })
+    }
+
+    @Test
+    fun `a short conversation is kept as it is`() {
+        val transcript = listOf(ChatMessage.user("a"), ChatMessage.assistant("b"), ChatMessage.user("c"), ChatMessage.assistant("d"))
+        memory.replace(transcript)
+        assertEquals(transcript, memory.snapshot())
+    }
+
+    @Test
+    fun `clear forgets the conversation at once`() {
+        memory.replace(listOf(ChatMessage.user("a"), ChatMessage.assistant("b")))
+        memory.clear()
+        assertTrue(memory.snapshot().isEmpty())
+    }
+
+    @Test
     fun `system prompt adapts to voice and lock state`() {
         val prompt = SystemPrompt.build(
             PromptContext(

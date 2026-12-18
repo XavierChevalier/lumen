@@ -22,7 +22,8 @@ class GitHubClient(
         transport.execute(
             HttpRequest(
                 method = method.uppercase(),
-                url = baseUrl + "/" + path.trimStart('/'),
+                // GitHub's answers carry full API urls: the model may hand one back as the path.
+                url = baseUrl + "/" + path.removePrefix(baseUrl).trimStart('/'),
                 headers = mapOf(
                     "Authorization" to "Bearer $t",
                     "Accept" to "application/vnd.github+json",
@@ -38,12 +39,18 @@ class GitHubClient(
         if (body.isBlank()) JsonObject(emptyMap()) else LenientJson.parseToJsonElement(body)
 }
 
-/** Accepts "owner/repo", "https://github.com/owner/repo(.git)" or "git@github.com:owner/repo.git". */
+/**
+ * Accepts "owner/repo", "https://github.com/owner/repo(.git)", "git@github.com:owner/repo.git"
+ * or the address of a page inside the repo ("…/owner/repo/issues/12").
+ */
 object RepoRef {
-    private val pattern = Regex("""(?:github\.com[/:])?([\w.-]+)/([\w.-]+?)(?:\.git)?/?$""")
+    private val pattern = Regex(
+        """(?:(?:https?://)?(?:www\.)?github\.com/|git@github\.com:)?([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/.*)?""",
+    )
 
     fun parse(raw: String): String {
-        val match = pattern.find(raw.trim()) ?: throw IllegalArgumentException("Repo must be 'owner/name', got '$raw'")
+        val match = pattern.matchEntire(raw.trim())
+            ?: throw IllegalArgumentException("Repo must be 'owner/name', got '$raw'")
         return "${match.groupValues[1]}/${match.groupValues[2]}"
     }
 }

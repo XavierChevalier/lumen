@@ -60,7 +60,8 @@ class WebSearchTool(
         ).requireSuccess()
         val json = parseObject(response.body)
         val answer = json["choices"].asArrayOrEmpty().firstOrNull().asObjectOrNull()
-            ?.get("message").asObjectOrNull()?.get("content").stringValue().orEmpty()
+            ?.get("message").asObjectOrNull()?.get("content").stringValue()
+        if (answer.isNullOrBlank()) return ToolOutput.error("The web search returned no answer.")
         val sources = json["citations"].asArrayOrEmpty().mapNotNull { it.stringValue() }.take(5)
         return ToolOutput.ok(
             buildString {
