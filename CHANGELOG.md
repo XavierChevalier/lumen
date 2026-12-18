@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/XavierChevalier/lumen/compare/v0.1.1...v0.1.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* retry when Claude is overloaded, explain errors in plain French and answer faster ([#8](https://github.com/XavierChevalier/lumen/issues/8)) ([916aea1](https://github.com/XavierChevalier/lumen/commit/916aea12496ecf3d40d6a12c34b5e1e5ff8cbe57))
+
 ## [0.1.1](https://github.com/XavierChevalier/lumen/compare/v0.1.0...v0.1.1) (2026-12-17)
 
 
