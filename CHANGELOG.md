@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/XavierChevalier/lumen/compare/v0.1.2...v0.2.0) (2026-12-18)
+
+
+### Features
+
+* update Lumen from its settings screen ([#11](https://github.com/XavierChevalier/lumen/issues/11)) ([c8d1bb4](https://github.com/XavierChevalier/lumen/commit/c8d1bb49d20fb190507903cdf07dba3e8b19b282))
+
+
+### Bug Fixes
+
+* confirm locks and alarms in Home Assistant, and stop taking "oui mais non" for a yes ([#9](https://github.com/XavierChevalier/lumen/issues/9)) ([fa4d5db](https://github.com/XavierChevalier/lumen/commit/fa4d5db82bcf295e995169ab86f836e431e44a83))
+
 ## [0.1.2](https://github.com/XavierChevalier/lumen/compare/v0.1.1...v0.1.2) (2026-12-18)
 
 
