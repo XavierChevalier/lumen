@@ -70,6 +70,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 - **CI** (`.github/workflows/ci.yml`) : tests + couverture, lint, APK debug et release à chaque pull request ; l'APK debug est publié en artefact.
 - **Release** (`.github/workflows/release.yml`) : chaque merge `feat`/`fix`/`perf` sur `main` publie une [release GitHub](https://github.com/XavierChevalier/lumen/releases/latest) `vX.Y.Z` avec son changelog et l'APK signé `lumen-X.Y.Z.apk`, sans rien faire à la main.
+- **Mise à jour sur le téléphone** : Réglages › Mise à jour affiche la version installée, propose la dernière release avec son changelog, télécharge l'APK, vérifie son SHA-256 et le passe à l'installateur Android. Rien ne tourne en arrière-plan.
 
 Détails (types de commit, clé de signature, réglages du repo) : [CONTRIBUTING.md](CONTRIBUTING.md).
 

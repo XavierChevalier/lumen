@@ -2,6 +2,7 @@ package app.lumen.assistant
 
 import android.app.Application
 import android.app.KeyguardManager
+import app.lumen.assistant.data.OkHttpFileDownloader
 import app.lumen.assistant.data.OkHttpTransport
 import app.lumen.assistant.data.SettingsStore
 import app.lumen.assistant.device.AndroidContactDirectory
@@ -11,6 +12,8 @@ import app.lumen.assistant.device.AssistantHost
 import app.lumen.assistant.speech.SpeechInput
 import app.lumen.assistant.speech.SpeechOutput
 import app.lumen.assistant.ui.AssistantController
+import app.lumen.assistant.update.AndroidApkInstaller
+import app.lumen.assistant.update.UpdateController
 import app.lumen.core.agent.AssistantTool
 import app.lumen.core.agent.ConversationMemory
 import app.lumen.core.agent.PromptContext
@@ -27,8 +30,12 @@ import app.lumen.core.tools.home.HomeCallServiceTool
 import app.lumen.core.tools.home.HomeListEntitiesTool
 import app.lumen.core.tools.web.PerplexityConfig
 import app.lumen.core.tools.web.WebSearchTool
+import app.lumen.core.update.GitHubReleaseUpdater
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import java.io.File
 import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -62,6 +69,25 @@ class AppContainer(private val app: Application) {
 
     val speechInput by lazy { SpeechInput(app) }
     val speechOutput by lazy { SpeechOutput(app) }
+
+    /** Réglages › Mise à jour. Outlives the activity: a rotation does not restart a download. */
+    val updates by lazy {
+        val downloads = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+        UpdateController(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            updater = GitHubReleaseUpdater(
+                transport = http,
+                files = OkHttpFileDownloader(downloads),
+                token = { settings.current.githubToken },
+                downloadDir = File(app.cacheDir, "updates"),
+            ),
+            installer = AndroidApkInstaller(app),
+            installedVersion = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty(),
+        )
+    }
 
     /** Rebuilt per turn: integrations appear as soon as their credentials are set. */
     fun tools(): ToolRegistry {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folder UpdateFileProvider shares: cache/updates, where the APK handed to the system installer is downloaded. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
