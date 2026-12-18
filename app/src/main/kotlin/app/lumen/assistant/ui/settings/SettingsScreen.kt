@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -36,11 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.lumen.assistant.data.AppSettings
+import app.lumen.assistant.update.UpdateUiState
+import app.lumen.core.update.AvailableUpdate
 
 data class SetupStatus(
     val isDefaultAssistant: Boolean = false,
@@ -59,6 +63,11 @@ fun SettingsScreen(
     onOpenAssistantSettings: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onTry: () -> Unit,
+    installedVersion: String,
+    update: UpdateUiState,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onCancelUpdate: () -> Unit,
 ) {
     LazyColumn(
         Modifier
@@ -95,6 +104,8 @@ fun SettingsScreen(
                 }
             }
         }
+
+        item { UpdateSection(installedVersion, update, onCheckUpdate, onInstallUpdate, onCancelUpdate) }
 
         item {
             Section("Intelligence") {
@@ -152,6 +163,65 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun UpdateSection(
+    installedVersion: String,
+    state: UpdateUiState,
+    onCheck: () -> Unit,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Section("Mise à jour") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val upToDate = if (state is UpdateUiState.UpToDate) " · à jour" else ""
+            Text("Version $installedVersion$upToDate", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            when (state) {
+                UpdateUiState.Checking -> Hint("Vérification…")
+                is UpdateUiState.Downloading -> TextButton(onClick = onCancel) { Text("Annuler") }
+                else -> TextButton(onClick = onCheck) { Text("Vérifier") }
+            }
+        }
+        when (state) {
+            UpdateUiState.Checking, UpdateUiState.UpToDate -> Unit
+            is UpdateUiState.Unavailable -> Problem(state.message)
+            is UpdateUiState.Available -> {
+                ReleaseNotes(state.update)
+                state.notice?.let { Problem(it) }
+                Button(onClick = onInstall) { Text("Installer la ${state.update.version}") }
+                if (LocalContext.current.packageName.endsWith(".debug")) {
+                    Hint("Build debug : installe la version publiée, à côté de celle-ci.")
+                }
+            }
+            is UpdateUiState.Downloading -> {
+                ReleaseNotes(state.update)
+                val progress = state.progress
+                if (progress == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+                Hint("Téléchargement de la ${state.update.version}… ${((progress ?: 0f) * 100).toInt()} %")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseNotes(update: AvailableUpdate) {
+    Text("Version ${update.version} disponible", style = MaterialTheme.typography.titleSmall)
+    update.notes.forEach { section ->
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (section.title.isNotEmpty()) Text(section.title, style = MaterialTheme.typography.labelLarge)
+            section.items.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+@Composable
+private fun Problem(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }
 
 @Composable

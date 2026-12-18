@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val settings by container.settings.flow.collectAsStateWithLifecycle()
+            val update by container.updates.state.collectAsStateWithLifecycle()
             LumenTheme {
                 SettingsScreen(
                     settings = settings,
@@ -41,9 +42,15 @@ class MainActivity : ComponentActivity() {
                     onOpenAssistantSettings = ::openAssistantSettings,
                     onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     onTry = { startActivity(Intent(this, AssistantActivity::class.java)) },
+                    installedVersion = container.updates.installedVersion,
+                    update = update,
+                    onCheckUpdate = container.updates::check,
+                    onInstallUpdate = container.updates::install,
+                    onCancelUpdate = container.updates::cancelDownload,
                 )
             }
         }
+        container.updates.check()
     }
 
     override fun onResume() {
