@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kover)
 }
@@ -18,7 +17,8 @@ val releaseKeystore = providers.environmentVariable("LUMEN_KEYSTORE_FILE")
 
 android {
     namespace = "app.lumen.assistant"
-    compileSdk = 36
+    // 37.2: what the current AndroidX and Compose libraries are compiled against. targetSdk stays the tested one.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "app.lumen.assistant"
