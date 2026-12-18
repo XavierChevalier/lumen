@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/XavierChevalier/lumen/compare/v0.2.0...v0.2.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* say that the Anthropic account is out of credit ([#13](https://github.com/XavierChevalier/lumen/issues/13)) ([b26a9a2](https://github.com/XavierChevalier/lumen/commit/b26a9a27de5df3fc423ed667b15ef3a28ac886d6))
+
 ## [0.2.0](https://github.com/XavierChevalier/lumen/compare/v0.1.2...v0.2.0) (2026-12-18)
 
 
