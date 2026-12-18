@@ -29,7 +29,7 @@ kover {
     reports {
         verify {
             // The core is where the logic lives and it has no excuse (no Android): keep it covered.
-            rule { minBound(85) }
+            rule { minBound(95) }
         }
     }
 }

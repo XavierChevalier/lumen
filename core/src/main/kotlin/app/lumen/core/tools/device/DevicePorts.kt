@@ -18,17 +18,19 @@ interface ContactDirectory {
     suspend fun search(name: String): List<Contact>
 }
 
-enum class MessageChannel(val id: String, val label: String) {
+/** [byNumber] is false where the app only takes the text and the user picks the conversation. */
+enum class MessageChannel(val id: String, val label: String, val byNumber: Boolean = true) {
     SMS("sms", "SMS"),
     WHATSAPP("whatsapp", "WhatsApp"),
     SIGNAL("signal", "Signal"),
-    TELEGRAM("telegram", "Telegram"),
-    MESSENGER("messenger", "Messenger"),
+    TELEGRAM("telegram", "Telegram", byNumber = false),
+    MESSENGER("messenger", "Messenger", byNumber = false),
     ;
 
     companion object {
-        fun from(id: String?): MessageChannel =
-            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: SMS
+        /** SMS when none is given; null for a channel Lumen does not have, never a silent SMS. */
+        fun from(id: String?): MessageChannel? =
+            if (id.isNullOrBlank()) SMS else entries.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
     }
 }
 
@@ -42,5 +44,6 @@ sealed interface SendResult {
 }
 
 interface MessageSender {
+    /** [phoneE164] is "+33612345678", or a short code ("36179") as dialled. */
     suspend fun send(channel: MessageChannel, phoneE164: String?, text: String): SendResult
 }

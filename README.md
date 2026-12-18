@@ -15,7 +15,7 @@ Assistant Android minimaliste (Claude + Perplexity) invocable par appui long sur
 | « Dis à Marie que j'arrive sur WhatsApp » | `send_message` | SMS silencieux via `SmsManager` ; WhatsApp/Signal pré-remplis + clic « Envoyer » par service d'accessibilité ; Telegram/Messenger via partage |
 | « Il fait quel temps demain ? » | `web_search` | Perplexity `sonar` en outil de Claude |
 
-Les actions sortantes ou difficiles à annuler (messages, écritures GitHub) demandent une confirmation **vocale (« oui » / « non ») ou par bouton**. Désactivable.
+Les actions sortantes ou difficiles à annuler (messages, écritures GitHub, services Home Assistant hors appareils du quotidien : serrure, alarme, script…) demandent une confirmation **vocale (« oui » / « non ») ou par bouton**. Désactivable.
 
 ## Architecture
 
