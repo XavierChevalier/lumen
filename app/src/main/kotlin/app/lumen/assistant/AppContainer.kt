@@ -18,8 +18,11 @@ import app.lumen.core.agent.AssistantTool
 import app.lumen.core.agent.ConversationMemory
 import app.lumen.core.agent.PromptContext
 import app.lumen.core.agent.ToolRegistry
+import app.lumen.core.jeeves.JeevesConfig
 import app.lumen.core.llm.anthropic.AnthropicClient
 import app.lumen.core.llm.anthropic.AnthropicConfig
+import app.lumen.core.tools.code.JeevesTasks
+import app.lumen.core.tools.code.claudeCodeTools
 import app.lumen.core.tools.device.deviceTools
 import app.lumen.core.tools.github.GitHubClient
 import app.lumen.core.tools.github.gitHubTools
@@ -60,12 +63,15 @@ class AppContainer(private val app: Application) {
     private val sender = AndroidMessageSender(app, launcher) { settings.current.autoSend }
 
     private val llm = AnthropicClient(http) {
-        AnthropicConfig(apiKey = settings.current.anthropicKey, model = settings.current.model.trim())
+        AnthropicConfig.of(model = settings.current.model.trim(), apiKey = settings.current.anthropicKey, jeeves = jeeves())
     }
+    private val jeevesTasks = JeevesTasks(http, ::jeeves)
     private val homeAssistant = HomeAssistantClient(http) {
         HomeAssistantConfig(settings.current.homeAssistantUrl.trim(), settings.current.homeAssistantToken)
     }
     private val github = GitHubClient(http, { settings.current.githubToken })
+
+    private fun jeeves() = JeevesConfig(settings.current.jeevesUrl, settings.current.jeevesToken)
 
     val speechInput by lazy { SpeechInput(app) }
     val speechOutput by lazy { SpeechOutput(app) }
@@ -100,6 +106,12 @@ class AppContainer(private val app: Application) {
                 add(HomeCallServiceTool(homeAssistant))
             }
             if (s.githubToken.isNotBlank()) addAll(gitHubTools(github))
+            addAll(
+                claudeCodeTools(
+                    jeeves = jeevesTasks.takeIf { jeeves().isConfigured },
+                    github = github.takeIf { s.githubToken.isNotBlank() },
+                ),
+            )
             if (s.perplexityKey.isNotBlank()) add(WebSearchTool(http) { PerplexityConfig(settings.current.perplexityKey) })
         }
         return ToolRegistry(list)

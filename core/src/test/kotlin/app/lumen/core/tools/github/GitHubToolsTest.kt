@@ -4,6 +4,8 @@ import app.lumen.core.agent.Sensitivity
 import app.lumen.core.http.HttpException
 import app.lumen.core.json.parseObject
 import app.lumen.core.testing.FakeHttpTransport
+import app.lumen.core.tools.code.ClaudeCodeTaskTool
+import app.lumen.core.tools.code.GitHubActionRunner
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,7 +76,7 @@ class GitHubToolsTest {
     @Test
     fun `claude code task opens an issue mentioning @claude`() = runTest {
         transport.on("POST", "repos/x/r/issues", 201, """{"html_url":"https://github.com/x/r/issues/1"}""")
-        ClaudeCodeTaskTool(gh).execute(input("repo" to "x/r", "instruction" to "Ajoute un dark mode"))
+        ClaudeCodeTaskTool(GitHubActionRunner(gh)).execute(input("repo" to "x/r", "instruction" to "Ajoute un dark mode"))
         val body = parseObject(transport.requests.single().body!!)
         assertTrue(body["body"]!!.jsonPrimitive.content.startsWith("@claude Ajoute un dark mode"))
     }
@@ -82,7 +84,7 @@ class GitHubToolsTest {
     @Test
     fun `claude code task comments on existing issue when number given`() = runTest {
         transport.on("POST", "repos/x/r/issues/12/comments", 201, """{"html_url":"u"}""")
-        ClaudeCodeTaskTool(gh).execute(
+        ClaudeCodeTaskTool(GitHubActionRunner(gh)).execute(
             JsonObject(
                 mapOf(
                     "repo" to JsonPrimitive("x/r"),
@@ -185,7 +187,7 @@ class GitHubToolsTest {
     @ValueSource(strings = ["12", "#12", " 12 "])
     fun `claude code task understands an issue number however it is written`(number: String) = runTest {
         transport.on("POST", "repos/x/r/issues/12/comments", 201, """{"html_url":"u"}""")
-        val tool = ClaudeCodeTaskTool(gh)
+        val tool = ClaudeCodeTaskTool(GitHubActionRunner(gh))
         val request = input("repo" to "x/r", "instruction" to "fix", "issue_number" to number)
 
         tool.execute(request)
@@ -197,7 +199,7 @@ class GitHubToolsTest {
     @Test
     fun `claude code task refuses an issue number that is not a number rather than opening a new issue`() = runTest {
         assertFailsWith<IllegalArgumentException> {
-            ClaudeCodeTaskTool(gh).execute(input("repo" to "x/r", "instruction" to "fix", "issue_number" to "la dernière"))
+            ClaudeCodeTaskTool(GitHubActionRunner(gh)).execute(input("repo" to "x/r", "instruction" to "fix", "issue_number" to "la dernière"))
         }
         assertTrue(transport.requests.isEmpty())
     }
@@ -205,7 +207,7 @@ class GitHubToolsTest {
     @Test
     fun `claude code task titles the issue with the start of the instruction`() = runTest {
         transport.on("POST", "repos/x/r/issues", 201, """{"html_url":"https://github.com/x/r/issues/1"}""")
-        val out = ClaudeCodeTaskTool(gh).execute(input("repo" to "x/r", "instruction" to "Ajoute un dark mode"))
+        val out = ClaudeCodeTaskTool(GitHubActionRunner(gh)).execute(input("repo" to "x/r", "instruction" to "Ajoute un dark mode"))
         assertEquals("Ajoute un dark mode", parseObject(transport.requests.single().body!!)["title"]!!.jsonPrimitive.content)
         assertTrue(out.content.contains("https://github.com/x/r/issues/1"))
     }

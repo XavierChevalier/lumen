@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class AppSettings(
+    val jeevesUrl: String = "",
+    val jeevesToken: String = "",
     val anthropicKey: String = "",
     val model: String = AnthropicConfig.DEFAULT_MODEL,
     val perplexityKey: String = "",
@@ -43,6 +45,8 @@ class SettingsStore(context: Context) {
 
     private fun load() = AppSettings().let { d ->
         AppSettings(
+            jeevesUrl = prefs.getString("jeeves_url", "").orEmpty(),
+            jeevesToken = secret("jeeves_token"),
             anthropicKey = secret("anthropic_key"),
             model = prefs.getString("model", d.model) ?: d.model,
             perplexityKey = secret("perplexity_key"),
@@ -61,6 +65,8 @@ class SettingsStore(context: Context) {
     }
 
     private fun save(s: AppSettings) = prefs.edit {
+        putString("jeeves_url", s.jeevesUrl)
+        putString("jeeves_token", cipher.encrypt(s.jeevesToken))
         putString("anthropic_key", cipher.encrypt(s.anthropicKey))
         putString("model", s.model)
         putString("perplexity_key", cipher.encrypt(s.perplexityKey))
