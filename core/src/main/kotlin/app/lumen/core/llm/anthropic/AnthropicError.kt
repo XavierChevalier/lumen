@@ -20,6 +20,7 @@ internal data class AnthropicError(
     val requestId: String?,
     val retryAfterMillis: Long? = null,
     val shouldRetry: Boolean? = null,
+    val access: ClaudeAccess = ClaudeAccess.API_KEY,
 ) {
     private val spendLimitReached: Boolean
         get() = code?.endsWith("spend_limit_reached") == true
@@ -42,7 +43,7 @@ internal data class AnthropicError(
 
     /** What the user hears: what happened and what to do, no status code, no JSON. */
     val userMessage: String
-        get() = when {
+        get() = jeevesMessage ?: when {
             spendLimitReached ->
                 "Le plafond de dépense du compte Anthropic est atteint. Augmente-le dans la console Anthropic."
             type == "authentication_error" || status == 401 ->
@@ -68,10 +69,39 @@ internal data class AnthropicError(
             else -> "Claude a renvoyé une erreur inattendue. Réessaie dans un instant."
         }
 
+    /**
+     * What differs when Jeeves answers: the credential is its token, the account is a Claude
+     * subscription with a usage limit instead of credit, and Claude Code has a login of its own.
+     */
+    private val jeevesMessage: String?
+        get() = if (access != ClaudeAccess.JEEVES) {
+            null
+        } else {
+            when {
+                code == "usage_limit_reached" ->
+                    "La limite d'utilisation de ton abonnement Claude est atteinte. " +
+                        (retryAfterMillis?.let { "Réessaie dans ${retryDelayInWords()}." } ?: "Réessaie plus tard.")
+                code == "claude_login_required" ->
+                    "Claude Code n'est plus connecté à ton compte Claude sur Jeeves. Reconnecte-le, puis réessaie."
+                type == "authentication_error" || status == 401 ->
+                    "Jeeves refuse le jeton. Vérifie-le dans les réglages."
+                type == "permission_error" || status == 403 ->
+                    "Ton abonnement Claude n'a pas le droit d'utiliser ce modèle. Change-le dans les réglages."
+                type == "not_found_error" ->
+                    "Le modèle choisi est introuvable. Corrige son nom dans les réglages."
+                // Not the gateway's own JSON: something else answers at that address.
+                status == 404 ->
+                    "Rien ne répond à cette adresse Jeeves. Vérifie-la dans les réglages."
+                type == null && status != null && status >= 500 ->
+                    "Jeeves a un problème et ne répond pas. Réessaie dans un instant."
+                else -> null
+            }
+        }
+
     /** The technical side, for [app.lumen.core.llm.LlmException.detail]. */
     val detail: String
         get() = buildString {
-            append("Anthropic")
+            append(if (access == ClaudeAccess.JEEVES) "Jeeves" else "Anthropic")
             status?.let { append(" HTTP ").append(it) }
             type?.let { append(' ').append(it) }
             code?.let { append(" [").append(it).append(']') }
@@ -81,10 +111,13 @@ internal data class AnthropicError(
 
     private fun retryDelayInWords(): String {
         val seconds = retryAfterMillis?.let { ceil(it / 1000.0).toLong() } ?: return "une minute"
+        val minutes = (seconds + 59) / 60
         return when {
             seconds <= 1 -> "un instant"
             seconds < 90 -> "$seconds secondes"
-            else -> "${(seconds + 59) / 60} minutes"
+            minutes < 90 -> "$minutes minutes"
+            // A subscription's usage limit resets hours later.
+            else -> "environ ${(minutes + 30) / 60} heures"
         }
     }
 
@@ -113,7 +146,8 @@ internal data class AnthropicError(
             )
         }
 
-        fun of(e: HttpException): AnthropicError = parse(e.body, e.code, e.headers)
+        fun of(e: HttpException, access: ClaudeAccess = ClaudeAccess.API_KEY): AnthropicError =
+            parse(e.body, e.code, e.headers).copy(access = access)
     }
 }
 

@@ -5,7 +5,6 @@ import app.lumen.core.agent.Sensitivity
 import app.lumen.core.agent.ToolOutput
 import app.lumen.core.http.HttpException
 import app.lumen.core.json.LenientJson
-import app.lumen.core.json.ToolInputException
 import app.lumen.core.json.asArrayOrEmpty
 import app.lumen.core.json.asObjectOrNull
 import app.lumen.core.json.booleanOr
@@ -155,61 +154,6 @@ class CreatePullRequestTool(private val gh: GitHubClient) : AssistantTool {
     }
 }
 
-/**
- * Delegates real coding work to Claude Code running in GitHub Actions
- * (anthropics/claude-code-action reacts to "@claude" mentions in issues/PRs).
- */
-class ClaudeCodeTaskTool(private val gh: GitHubClient) : AssistantTool {
-    override val spec = ToolSpec(
-        "claude_code_task",
-        "Ask Claude Code to implement something in a repository (write code, fix a bug, refactor, open a PR). " +
-            "Creates an issue mentioning @claude, which triggers the Claude Code GitHub Action installed on the " +
-            "repo. Use for any change that requires editing code. Optionally comment on an existing issue/PR instead.",
-        objectSchema {
-            string("repo", "owner/name", required = true)
-            string("instruction", "Detailed instruction for Claude Code", required = true)
-            string("title", "Issue title (short)")
-            integer("issue_number", "Existing issue/PR number to comment on instead of creating an issue")
-        },
-    )
-
-    override fun sensitivity(input: JsonObject) = Sensitivity.CONFIRM
-
-    override fun describe(input: JsonObject): String {
-        val issue = runCatching { input.issueNumber() }.getOrNull()?.let { " #$it" }.orEmpty()
-        return "Claude Code · ${input.stringOrNull("repo")}$issue : ${input.stringOrNull("instruction")?.take(80)}"
-    }
-
-    /** 12, "12" or "#12". Anything else is refused: a new issue must not be opened by mistake. */
-    private fun JsonObject.issueNumber(): Int? {
-        val raw = stringOrNull("issue_number") ?: return null
-        return raw.removePrefix("#").trim().toIntOrNull()?.takeIf { it > 0 }
-            ?: throw ToolInputException("issue_number must be the number of an existing issue or PR, got '$raw'")
-    }
-
-    override suspend fun execute(input: JsonObject): ToolOutput {
-        val repo = input.repo()
-        val instruction = input.requireString("instruction")
-        val body = "@claude $instruction\n\n_Demandé depuis Lumen._"
-        val existing = input.issueNumber()
-        val created = if (existing != null) {
-            gh.post("repos/$repo/issues/$existing/comments", buildJsonObject { put("body", body) })
-        } else {
-            gh.post(
-                "repos/$repo/issues",
-                buildJsonObject {
-                    put("title", input.stringOrNull("title") ?: instruction.take(70))
-                    put("body", body)
-                },
-            )
-        }
-        return ToolOutput.ok(
-            "Claude Code task submitted: ${created.url()}. It runs asynchronously in GitHub Actions " +
-                "(requires anthropics/claude-code-action on the repo).",
-        )
-    }
-}
-
 /** Escape hatch for "any other action": raw REST call. Non-GET needs confirmation. */
 class GitHubApiTool(private val gh: GitHubClient) : AssistantTool {
     override val spec = ToolSpec(
@@ -273,6 +217,5 @@ fun gitHubTools(gh: GitHubClient): List<AssistantTool> = listOf(
     CreateRepoTool(gh),
     CreateBranchTool(gh),
     CreatePullRequestTool(gh),
-    ClaudeCodeTaskTool(gh),
     GitHubApiTool(gh),
 )

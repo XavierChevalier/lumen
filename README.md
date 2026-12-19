@@ -8,7 +8,8 @@ Assistant Android minimaliste (Claude + Perplexity) invocable par appui long sur
 |---|---|---|
 | « Éteins la lumière du salon » | `home_assist` → fallback `home_list_entities` + `home_call_service` | API Conversation de Home Assistant (NLU native HA, alias, pièces), puis REST |
 | « Crée un repo lumen-web » / branche / PR | `github_create_repo`, `github_create_branch`, `github_create_pull_request` | GitHub REST |
-| « Ajoute un dark mode dans lumen » | `claude_code_task` | Issue/commentaire `@claude …` → Claude Code GitHub Action fait le code et ouvre la PR |
+| « Ajoute un dark mode dans lumen » | `claude_code_task` | Avec Jeeves : Claude Code y travaille dans un checkout du repo et ouvre la PR. Sinon : issue/commentaire `@claude …` → Claude Code GitHub Action |
+| « Où en est la tâche de code ? » | `claude_code_task_status` | Jeeves : en attente, en cours, ou terminée avec sa PR (ou la raison de son absence) |
 | Toute autre action GitHub | `github_api` | Appel REST brut (GET libre, écritures confirmées) |
 | « Mets le GPS pour Grenoble » | `navigate_to` | `google.navigation:` (ou Waze, ou URL Maps en fallback ; transports en commun via URL dir) |
 | « Ouvre Spotify » | `open_app`, `open_url` | Recherche floue sur les apps du launcher |
@@ -21,9 +22,9 @@ Les actions sortantes ou difficiles à annuler (messages, écritures GitHub, ser
 
 ```
 core/  (Kotlin JVM pur, testé sans téléphone, zéro Android)
-  llm/        LlmClient (port) · AnthropicClient (SSE streaming, tool use)
+  llm/        LlmClient (port) · AnthropicClient (SSE streaming, tool use ; via Jeeves ou l'API Anthropic)
   agent/      AssistantAgent (boucle tool-use) · ConfirmationGate · ConversationMemory · SystemPrompt
-  tools/      home/ github/ device/ web/  — un AssistantTool par capacité (OCP)
+  tools/      home/ github/ code/ device/ web/  — un AssistantTool par capacité (OCP)
   http/       HttpTransport (port)
   speech/     SentenceChunker (TTS phrase par phrase) · SpeechText (markdown → oral)
 app/   (adaptateurs Android)
@@ -79,11 +80,19 @@ Détails (types de commit, clé de signature, réglages du repo) : [CONTRIBUTING
 1. Ouvrir Lumen → **Autoriser** (micro, contacts, SMS).
 2. **Choisir** → Applications par défaut › Assistant numérique › **Lumen**.
 3. Réglages › Fonctions avancées › **Touche latérale** › Appui prolongé › **Assistant numérique**. (En navigation par boutons, l'appui long sur Accueil appelle aussi l'assistant numérique.)
-4. Renseigner la clé Anthropic (+ Perplexity, Home Assistant, GitHub selon besoin).
+4. Renseigner l'URL et le jeton Jeeves, ou une clé API Anthropic (+ Perplexity, Home Assistant, GitHub selon besoin).
 5. Optionnel : activer le service d'accessibilité « Lumen · envoi automatique » pour WhatsApp/Signal.
-6. Pour `claude_code_task` : dans chaque repo cible, `/install-github-app` depuis Claude Code, ou copier `docs/claude-code-workflow.yml`.
+6. Pour `claude_code_task` sans Jeeves : dans chaque repo cible, `/install-github-app` depuis Claude Code, ou copier `docs/claude-code-workflow.yml`.
 
 Token GitHub fine-grained : Administration (création de repos), Contents, Issues, Pull requests en lecture/écriture.
+
+### Claude par Jeeves plutôt que par une clé API
+
+Avec une **URL Jeeves** et un **jeton Jeeves** (Réglages › Intelligence), Lumen ne parle plus à `api.anthropic.com` : ses questions vont à la passerelle `lumen-gateway` du serveur Jeeves, où Claude Code répond avec l'abonnement Claude du serveur. Le protocole est le même (API Messages en streaming), les outils restent exécutés sur le téléphone.
+
+- La passerelle n'est joignable que par Tailscale : il doit être actif sur le téléphone.
+- Si une clé API Anthropic est aussi renseignée, elle ne sert que de secours, quand Jeeves est injoignable ou en panne (pas quand il refuse la demande : jeton faux, limite d'utilisation de l'abonnement atteinte).
+- `claude_code_task` confie alors le travail à Claude Code sur Jeeves, sans GitHub Action ni secret `ANTHROPIC_API_KEY` dans les repos. Jeeves doit avoir accès au repo (clone existant ou droits de son token GitHub).
 
 ## Limites connues
 

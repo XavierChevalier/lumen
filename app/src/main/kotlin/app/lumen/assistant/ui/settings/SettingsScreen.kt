@@ -109,6 +109,14 @@ fun SettingsScreen(
 
         item {
             Section("Intelligence") {
+                Field("URL Jeeves", settings.jeevesUrl, KeyboardType.Uri, "https://lumen-gateway.….ts.net") { v ->
+                    onChange { it.copy(jeevesUrl = v) }
+                }
+                Secret("Jeton Jeeves", settings.jeevesToken) { v -> onChange { it.copy(jeevesToken = v) } }
+                Hint(
+                    "Avec l'URL et le jeton, c'est Claude Code sur Jeeves qui répond, avec ton abonnement Claude " +
+                        "(Tailscale actif). La clé API ne sert alors que si Jeeves est injoignable.",
+                )
                 Secret("Clé API Anthropic", settings.anthropicKey) { v -> onChange { it.copy(anthropicKey = v) } }
                 Field("Modèle", settings.model) { v -> onChange { it.copy(model = v) } }
                 Secret("Clé Perplexity (recherche web, optionnel)", settings.perplexityKey) { v ->
@@ -133,7 +141,8 @@ fun SettingsScreen(
                 Secret("GitHub token (fine-grained)", settings.githubToken) { v -> onChange { it.copy(githubToken = v) } }
                 Hint(
                     "Droits : Administration (créer des repos), Contents, Issues, Pull requests en écriture. " +
-                        "Pour « Claude Code », installe l'app Claude GitHub (/install-github-app) sur le repo.",
+                        "« Claude Code » travaille sur Jeeves s'il est configuré ; sinon, installe l'app Claude " +
+                        "GitHub (/install-github-app) sur le repo.",
                 )
             }
         }

@@ -3,7 +3,10 @@ package app.lumen.core.tools
 import app.lumen.core.agent.AssistantTool
 import app.lumen.core.agent.Sensitivity
 import app.lumen.core.agent.ToolRegistry
+import app.lumen.core.jeeves.JeevesConfig
 import app.lumen.core.testing.FakeHttpTransport
+import app.lumen.core.tools.code.JeevesTasks
+import app.lumen.core.tools.code.claudeCodeTools
 import app.lumen.core.tools.device.Contact
 import app.lumen.core.tools.device.ContactDirectory
 import app.lumen.core.tools.device.DeviceLauncher
@@ -53,6 +56,7 @@ class ConfirmationPolicyTest {
         deviceTools(launcher, contacts, sender, { "33" }, { false }) +
             listOf(HomeAssistTool(home) { "fr" }, HomeListEntitiesTool(home), HomeCallServiceTool(home)) +
             gitHubTools(GitHubClient(transport, { "ghp_x" })) +
+            claudeCodeTools(JeevesTasks(transport) { JeevesConfig("https://jeeves.test", "jeton") }, github = null) +
             WebSearchTool(transport) { PerplexityConfig("pplx") }
 
     @Test
@@ -62,7 +66,16 @@ class ConfirmationPolicyTest {
             .map { it.spec.name }
             .toSet()
         assertEquals(
-            setOf("open_app", "navigate_to", "open_url", "home_assist", "home_list_entities", "github_list_repos", "web_search"),
+            setOf(
+                "open_app",
+                "navigate_to",
+                "open_url",
+                "home_assist",
+                "home_list_entities",
+                "github_list_repos",
+                "claude_code_task_status",
+                "web_search",
+            ),
             unconfirmed,
         )
     }
